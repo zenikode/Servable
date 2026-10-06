@@ -9,28 +9,40 @@ using UnityEngine;
 
 namespace Servable.Runtime.Persistency
 {
-    [CreateAssetMenu(menuName = "Servable/Persistency/PersistentStorageVariable")]
-    public class PersistentStorageVariable : PersistentStorageAbstract
+    public class DynamicStorageSingletone
     {
+        public static readonly DynamicStorageSingletone Instance = new();
+
         public void Init(string filePathRelative)
         {
-            FilePathRelative = filePathRelative;
+            FilePathRelative.Value = filePathRelative;
             _cache = null;
             EnsureLoaded();
             CmdReconnect.Emit();
         }
 
+        public void AddListener(Action onReconnect)
+        {
+            CmdReconnect.AddListener(onReconnect);
+            onReconnect.Invoke();
+        }
+
+        public void RemoveListener(Action onReconnect)
+        {
+            CmdReconnect.RemoveListener(onReconnect);
+        }
+
         private readonly object _sync = new();
         private Dictionary<string, JToken> _cache; 
-        private string FilePath => Path.Combine(Application.persistentDataPath, FilePathRelative) + ".json";
-        private string FilePathRelative { get; set; }
+        private string FilePath => Path.Combine(Application.persistentDataPath, FilePathRelative.Value) + ".json";
+        public ObservableData<string> FilePathRelative { get; } = new();
 
         public ObservableCommand CmdReconnect { get; } = new();
 
         private void EnsureLoaded()
         {
-            if (string.IsNullOrEmpty(FilePathRelative))
-                Debug.LogWarning("PersistentStorageVariable needs to be initialized");
+            if (string.IsNullOrEmpty(FilePathRelative.Value))
+                Debug.LogWarning("DynamicStorageSingletone needs to be initialized");
             
             if (_cache != null) return;
             lock (_sync)
@@ -68,7 +80,7 @@ namespace Servable.Runtime.Persistency
             lock (_sync) return _cache.ContainsKey(key);
         }
 
-        public override T Get<T>(string key, T defaultValue = default)
+        public T Get<T>(string key, T defaultValue = default)
         {
             EnsureLoaded();
             lock (_sync)
@@ -89,7 +101,7 @@ namespace Servable.Runtime.Persistency
             }
         }
 
-        public override void Set<T>(string key, T value)
+        public void Set<T>(string key, T value)
         {
             EnsureLoaded();
             lock (_sync)
@@ -97,12 +109,6 @@ namespace Servable.Runtime.Persistency
                 _cache[key] = value == null ? JValue.CreateNull() : JToken.FromObject(value);
                 SaveInternal();
             }
-        }
-
-        public override void AddListener(Action reconnect)
-        {
-            CmdReconnect.AddListener(reconnect);
-            reconnect.Invoke();
         }
 
         public void RemoveKey(string key)

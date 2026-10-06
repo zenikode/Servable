@@ -93,6 +93,11 @@ namespace Servable.Runtime.Persistency
             // Unneeded
         }
 
+        public override void RemoveListener(Action onReconnect)
+        {
+            
+        }
+
         public void RemoveKey(string key)
         {
             EnsureLoaded();

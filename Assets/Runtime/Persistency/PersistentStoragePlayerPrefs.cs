@@ -75,5 +75,10 @@ namespace Servable.Runtime.Persistency
             reconnect.Invoke(); 
             // Unneeded
         }
+
+        public override void RemoveListener(Action onReconnect)
+        {
+            
+        }
     }
 }

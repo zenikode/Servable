@@ -1,4 +1,5 @@
 using Servable.Runtime.ObservableProperty;
+using UnityEngine;
 
 namespace Servable.Runtime.Persistency
 {
@@ -12,6 +13,7 @@ namespace Servable.Runtime.Persistency
             return;
             void Listener(T newValue)
             {
+                if (!Application.isPlaying) return;
                 storage.Set(name, newValue);
             }
         }
