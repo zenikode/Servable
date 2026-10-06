@@ -102,6 +102,7 @@ namespace Servable.Runtime.Persistency
         public override void AddListener(Action reconnect)
         {
             CmdReconnect.AddListener(reconnect);
+            reconnect.Invoke();
         }
 
         public void RemoveKey(string key)
