@@ -15,42 +15,41 @@ namespace Servable.Runtime.Persistency
 
         public void Init(string filePathRelative)
         {
-            FilePathRelative.Value = filePathRelative;
+            FilePathRelative = filePathRelative;
             _cache = null;
             EnsureLoaded();
-            CmdReconnect.Emit();
+            var sessionId = Guid.NewGuid();
+            CmdReconnect.Emit(sessionId);
         }
 
-        public void AddListener(Action onReconnect)
+        public void AddListener(Action<Guid> listener)
         {
-            CmdReconnect.AddListener(onReconnect);
-            onReconnect.Invoke();
+            CmdReconnect.AddListener(listener);
         }
 
-        public void RemoveListener(Action onReconnect)
+        public void RemoveListener(Action<Guid> listener)
         {
-            CmdReconnect.RemoveListener(onReconnect);
+            CmdReconnect.RemoveListener(listener);
         }
 
         private readonly object _sync = new();
         private Dictionary<string, JToken> _cache; 
-        private string FilePath => Path.Combine(Application.persistentDataPath, FilePathRelative.Value) + ".json";
-        public ObservableData<string> FilePathRelative { get; } = new();
+        public string FilePathRelative { get; private set; }
 
-        public ObservableCommand CmdReconnect { get; } = new();
+        public ObservableCommand<Guid> CmdReconnect { get; } = new();
 
         private void EnsureLoaded()
         {
-            if (string.IsNullOrEmpty(FilePathRelative.Value))
+            if (string.IsNullOrEmpty(FilePathRelative))
                 Debug.LogWarning("DynamicStorageSingletone needs to be initialized");
             
-            if (_cache != null) return;
             lock (_sync)
             {
                 if (_cache != null) return;
-                if (File.Exists(FilePath))
+                var filePath = Path.Combine(Application.persistentDataPath, FilePathRelative) + ".json";
+                if (File.Exists(filePath))
                 {
-                    var text = File.ReadAllText(FilePath);
+                    var text = File.ReadAllText(filePath);
                     if (string.IsNullOrWhiteSpace(text))
                     {
                         _cache = new Dictionary<string, JToken>();
@@ -89,7 +88,9 @@ namespace Servable.Runtime.Persistency
                 {
                     try
                     {
-                        return token.ToObject<T>();
+                        var value = token.ToObject<T>();
+
+                        return value;
                     }
                     catch
                     {
@@ -126,13 +127,14 @@ namespace Servable.Runtime.Persistency
             foreach (var kv in _cache) jo[kv.Key] = kv.Value;
             try
             {
-                var dir = Path.GetDirectoryName(FilePath);
+                var filePath = Path.Combine(Application.persistentDataPath, FilePathRelative) + ".json";
+                var dir = Path.GetDirectoryName(filePath);
                 if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir)) Directory.CreateDirectory(dir);
-                File.WriteAllText(FilePath, jo.ToString(Formatting.Indented));
+                File.WriteAllText(filePath, jo.ToString(Formatting.Indented));
             }
             catch
             {
-                // intentionally swallow IO errors
+                Debug.LogError("Failed to save dynamic storage");
             }
         }
     }

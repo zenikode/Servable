@@ -70,13 +70,13 @@ namespace Servable.Runtime.Persistency
             }
         }
 
-        public override void AddListener(Action reconnect)
+        public override void AddListener(Action<Guid> reconnect)
         {
-            reconnect.Invoke(); 
+            reconnect.Invoke(new Guid("cafebabe-dead-beef-cafe-babefeedface")); 
             // Unneeded
         }
 
-        public override void RemoveListener(Action onReconnect)
+        public override void RemoveListener(Action<Guid> onReconnect)
         {
             
         }
