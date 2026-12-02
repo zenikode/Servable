@@ -9,12 +9,17 @@ namespace Servable.Runtime
     {
         [SerializeField]
         private ObservableCommandReference<TPayload> reference;
-        
-        protected ObservableCommand<TPayload> Command => reference.Observable;
 
-        protected virtual void Awake() => Command?.AddListener(OnCommand);
+        private ObservableCommand<TPayload> _command;
+        protected ObservableCommand<TPayload> Command => _command;
 
-        protected virtual void OnDestroy() => Command?.RemoveListener(OnCommand);
+        protected virtual void Awake()
+        {
+            _command = reference.Observable;
+            _command?.AddListener(OnCommand);
+        }
+
+        protected virtual void OnDestroy() => _command?.RemoveListener(OnCommand);
 
         public virtual void OnCommand(TPayload payload) { }
         
@@ -27,12 +32,17 @@ namespace Servable.Runtime
     {
         [SerializeField]
         private ObservableCommandReference reference;
-        
-        protected ObservableCommand Command => reference.Observable;
 
-        protected virtual void Awake() => Command?.AddListener(OnCommand);
+        private ObservableCommand _command;
+        protected ObservableCommand Command => _command;
 
-        protected virtual void OnDestroy() => Command?.RemoveListener(OnCommand);
+        protected virtual void Awake()
+        {
+            _command = reference.Observable;
+            _command?.AddListener(OnCommand);
+        }
+
+        protected virtual void OnDestroy() => _command?.RemoveListener(OnCommand);
 
         public virtual void OnCommand() { }
 

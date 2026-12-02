@@ -18,13 +18,22 @@ namespace Servable.Runtime.Persistency
             FilePathRelative = filePathRelative;
             _cache = null;
             EnsureLoaded();
-            var sessionId = Guid.NewGuid();
-            CmdReconnect.Emit(sessionId);
+            SessionId = Guid.NewGuid();
+            CmdReconnect.Emit(SessionId);
         }
+
+        // Last session issued by Init. Kept so assets that are loaded later (referenced
+        // only by the next scene) can restore their state on subscribe.
+        public Guid SessionId { get; private set; } = Guid.Empty;
 
         public void AddListener(Action<Guid> listener)
         {
             CmdReconnect.AddListener(listener);
+            // CmdReconnect is a one-shot command. ScriptableObjects referenced only by the
+            // target scene are enabled after Init(), so without replay they keep defaults
+            // (e.g. Progress == -1) on the first load and recover only on the next one.
+            if (SessionId != Guid.Empty)
+                listener?.Invoke(SessionId);
         }
 
         public void RemoveListener(Action<Guid> listener)

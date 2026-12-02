@@ -14,6 +14,20 @@ namespace Servable.Editor
     public class ModelEditor: UnityEditor.Editor
     {
         private const BindingFlags BindingAttr = BindingFlags.Instance | BindingFlags.Public;
+        private const string RuntimeOnlyLabel = "runtime only";
+
+        // Auto-проперти имеют компиляторное поле <Name>k__BackingField и безопасны в редакторе.
+        // Остальные геттеры — проброшенные/вычисляемые, их значение доступно только в рантайме.
+        private static bool IsForwardedGetter(PropertyInfo property)
+        {
+            const BindingFlags fieldFlags = BindingFlags.Instance | BindingFlags.Public |
+                                            BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+            for (var type = property.DeclaringType; type != null; type = type.BaseType)
+                if (type.GetField($"<{property.Name}>k__BackingField", fieldFlags) != null)
+                    return false;
+            return true;
+        }
+
         public override void OnInspectorGUI()
         {
             if (target is IModel)
@@ -63,20 +77,26 @@ namespace Servable.Editor
 
                         if (GUILayout.Button(copyIcon, GUILayout.Width(24)))
                             EditorGUIUtility.systemCopyBuffer = item.Name;
-                        try
+                        var typeArgument = type.GenericTypeArguments[0];
+                        GUILayout.Label($"{item.Name} ({typeArgument.Name})", GUILayout.MinWidth(100));
+                        GUILayout.FlexibleSpace();
+                        if (!Application.isPlaying && IsForwardedGetter(item))
                         {
-                            var typeArgument = type.GenericTypeArguments[0];
-                            var value = "";
-                            if (info.Invoke(target, null) is AObservableData observable)
-                                value = observable.GetValue();
-                            GUILayout.Label($"{item.Name} ({typeArgument.Name})", GUILayout.MinWidth(100));
-                            GUILayout.FlexibleSpace();
-                            GUILayout.TextField(value, GUILayout.MinWidth(100));
-
+                            GUILayout.Label(RuntimeOnlyLabel);
                         }
-                        catch (Exception e)
+                        else
                         {
-                            GUILayout.TextField($"{item.Name} ({e})", GUILayout.Height(20));
+                            try
+                            {
+                                var value = "";
+                                if (info.Invoke(target, null) is AObservableData observable)
+                                    value = observable.GetValue();
+                                GUILayout.TextField(value, GUILayout.MinWidth(100));
+                            }
+                            catch (Exception e)
+                            {
+                                GUILayout.TextField($"{item.Name} ({e})", GUILayout.Height(20));
+                            }
                         }
                         GUILayout.EndHorizontal();
                     }        
@@ -121,15 +141,22 @@ namespace Servable.Editor
                         if (GUILayout.Button(copyIcon, GUILayout.Width(24)))
                             EditorGUIUtility.systemCopyBuffer = item.Name;
                         GUILayout.Label($"{item.Name}", GUILayout.MinWidth(100));
-                        try
+                        if (!Application.isPlaying && IsForwardedGetter(item))
                         {
-                            if (GUILayout.Button(runIcon, GUILayout.Width(24)))
-                                if (info.Invoke(target, Array.Empty<object>()) is ObservableCommand cmd)
-                                    cmd.Emit();
+                            GUILayout.Label(RuntimeOnlyLabel);
                         }
-                        catch (Exception e)
+                        else
                         {
-                            GUILayout.TextField($"{item.Name} ({e})", GUILayout.Height(20));
+                            try
+                            {
+                                if (GUILayout.Button(runIcon, GUILayout.Width(24)))
+                                    if (info.Invoke(target, Array.Empty<object>()) is ObservableCommand cmd)
+                                        cmd.Emit();
+                            }
+                            catch (Exception e)
+                            {
+                                GUILayout.TextField($"{item.Name} ({e})", GUILayout.Height(20));
+                            }
                         }
                         GUILayout.EndHorizontal();
                     }        

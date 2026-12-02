@@ -8,12 +8,19 @@ namespace Servable.Runtime
     {
         [SerializeField]
         private ObservableDataReference<TData> reference;
-        
-        protected ObservableData<TData> Data => reference.Observable;
 
-        protected virtual void Awake() => Data?.AddListener(OnValue);
+        // Резолвим один раз в Awake и используем тот же объект при отписке в OnDestroy:
+        // повторный резолв после выхода из play mode дёргал бы проброшенный геттер.
+        private ObservableData<TData> _data;
+        protected ObservableData<TData> Data => _data;
 
-        protected virtual void OnDestroy() => Data?.RemoveListener(OnValue);
+        protected virtual void Awake()
+        {
+            _data = reference.Observable;
+            _data?.AddListener(OnValue);
+        }
+
+        protected virtual void OnDestroy() => _data?.RemoveListener(OnValue);
 
         public virtual void OnValue(TData value) { }
 

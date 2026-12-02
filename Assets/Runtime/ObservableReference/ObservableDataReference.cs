@@ -8,5 +8,10 @@ namespace Servable.Runtime.ObservableReference
     public class ObservableDataReference<T>: AObservableReference<ObservableData<T>>
     {
         public override ObservableData<T> GetProperty() => viewModel.GetData<T>(property);
+
+        protected override bool IsPropertyTypeValid(Type propertyType) =>
+            propertyType.IsGenericType &&
+            propertyType.GetGenericTypeDefinition() == typeof(ObservableData<>) &&
+            propertyType.GenericTypeArguments[0] == typeof(T);
     }
 }
