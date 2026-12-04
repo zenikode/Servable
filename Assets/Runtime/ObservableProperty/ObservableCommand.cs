@@ -3,9 +3,9 @@ using UnityEngine;
 
 namespace Servable.Runtime.ObservableProperty
 {
-    public class ObservableCommand: AObservableProperty
+    public class ObservableCommand : IObservableProperty
     {
-        private Action _onCommand;
+        protected Action _onCommand;
         
         public virtual void AddListener(Action listener)
         {
@@ -14,12 +14,12 @@ namespace Servable.Runtime.ObservableProperty
             _onCommand += listener;
         }
 
-        public void RemoveListener(Action listener)
+        public virtual void RemoveListener(Action listener)
         {
             _onCommand -= listener;
         }
 
-        public void Emit()
+        public virtual void Emit()
         {
             try
             {
@@ -31,51 +31,26 @@ namespace Servable.Runtime.ObservableProperty
             }
         }
 
-        public override void AddListener(Delegate handler)
-        {
-            if (handler == null) return;
-            if (handler is Action typed)
-            {
-                _onCommand -= typed;
-                _onCommand += typed;
-                return;
-            }
-            var d = (Action)Delegate.CreateDelegate(typeof(Action), handler.Target, handler.Method);
-            _onCommand -= d;
-            _onCommand += d;
-        }
-
-        public override void RemoveListener(Delegate handler)
-        {
-            if (handler == null) return;
-            if (handler is Action typed)
-            {
-                _onCommand -= typed;
-                return;
-            }
-            var d = (Action)Delegate.CreateDelegate(typeof(Action), handler.Target, handler.Method);
-            _onCommand -= d;
-        }
     }
     
-    public class ObservableCommand<TPayload>: AObservableProperty
+    public class ObservableCommand<TPayload> : IObservableProperty
     {
-        private Action<TPayload> _onCommand;
+        protected Action<TPayload> _onCommand;
        
 
-        public void AddListener(Action<TPayload> listener)
+        public virtual void AddListener(Action<TPayload> listener)
         {
             if (listener == null) return;
             _onCommand -= listener;
             _onCommand += listener;
         }
 
-        public void RemoveListener(Action<TPayload> listener)
+        public virtual void RemoveListener(Action<TPayload> listener)
         {
             _onCommand -= listener;
         }
-        
-        public void Emit(TPayload payload)
+
+        public virtual void Emit(TPayload payload)
         {
             try
             {
@@ -87,30 +62,5 @@ namespace Servable.Runtime.ObservableProperty
             }
         }
 
-        public override void AddListener(Delegate handler)
-        {
-            if (handler == null) return;
-            if (handler is Action<TPayload> typed)
-            {
-                _onCommand -= typed;
-                _onCommand += typed;
-                return;
-            }
-            var d = (Action<TPayload>)Delegate.CreateDelegate(typeof(Action<TPayload>), handler.Target, handler.Method);
-            _onCommand -= d;
-            _onCommand += d;
-        }
-
-        public override void RemoveListener(Delegate handler)
-        {
-            if (handler == null) return;
-            if (handler is Action<TPayload> typed)
-            {
-                _onCommand -= typed;
-                return;
-            }
-            var d = (Action<TPayload>)Delegate.CreateDelegate(typeof(Action<TPayload>), handler.Target, handler.Method);
-            _onCommand -= d;
-        }
     }
 }

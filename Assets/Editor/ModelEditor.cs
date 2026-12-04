@@ -89,7 +89,7 @@ namespace Servable.Editor
                             try
                             {
                                 var value = "";
-                                if (info.Invoke(target, null) is AObservableData observable)
+                                if (info.Invoke(target, null) is IObservableData observable)
                                     value = observable.GetValue();
                                 GUILayout.TextField(value, GUILayout.MinWidth(100));
                             }

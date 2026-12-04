@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using Servable.Runtime.Attributes;
+using Servable.Runtime.Extension;
 using Servable.Runtime.ObservableProperty;
 using UnityEngine;
 
@@ -11,10 +12,10 @@ namespace Servable.Runtime
     {
         private readonly struct ObserveBinding
         {
-            public readonly AObservableProperty Observable;
+            public readonly IObservableProperty Observable;
             public readonly Delegate Handler;
 
-            public ObserveBinding(AObservableProperty observable, Delegate handler)
+            public ObserveBinding(IObservableProperty observable, Delegate handler)
             {
                 Observable = observable;
                 Handler = handler;
@@ -43,7 +44,7 @@ namespace Servable.Runtime
                     var property = type.GetProperty(attr.PropertyName, BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Public);
                     if (property == null) continue;
 
-                    var observable = property.GetValue(this) as AObservableProperty;
+                    var observable = property.GetValue(this) as IObservableProperty;
                     if (observable == null) continue;
 
                     var handler = BuildHandler(methodInfo, this);

@@ -5,30 +5,45 @@ using UnityEngine;
 namespace Servable.Runtime.ObservableProperty
 {
     [Serializable]
-    public class ObservableData<T>: AObservableData
+    public class ObservableData<T> : IObservableData
     {
         [SerializeField]
         private T _value;
         
-        private Action<T> _onValue;
+        protected Action<T> _onValue;
         
         public ObservableData(T value = default) => _value = value;
-        public T Value
+        public virtual T Value
+        {
+            get => GetValueCore();
+            set => SetValueCore(value);
+        }
+
+        protected T LocalValue
         {
             get => _value;
-            set 
-            {
-                if (EqualityComparer<T>.Default.Equals(_value, value)) return;
-                _value = value;
-                Touch();
-            }
+            set => _value = value;
+        }
+
+        protected virtual T GetValueCore() => _value;
+
+        protected virtual void SetValueCore(T value)
+        {
+            if (EqualityComparer<T>.Default.Equals(_value, value)) return;
+            _value = value;
+            Touch();
         }
         
-        public void Touch()
+        protected virtual void OnTouchRequested()
+        {
+            NotifyListeners(GetValueCore());
+        }
+
+        protected void NotifyListeners(T value)
         {
             try
             {
-                _onValue?.Invoke(_value);
+                _onValue?.Invoke(value);
             }
             catch (Exception e)
             {
@@ -36,50 +51,20 @@ namespace Servable.Runtime.ObservableProperty
             }
         }
         
-        public void AddListener(Action<T> listener)
+        public virtual void Touch() => OnTouchRequested();
+
+        public virtual void AddListener(Action<T> listener)
         {
             if (listener == null) return;
             _onValue -= listener;
             _onValue += listener;
-            listener.Invoke(_value);
+            listener.Invoke(GetValueCore());
         }
 
-        public void RemoveListener(Action<T> listener)
+        public virtual void RemoveListener(Action<T> listener)
         {
             _onValue -= listener;
         }
 
-        public override string GetValue()
-        {
-            return Equals(_value, null) ? "null" : _value.ToString();
-        }
-
-        public override void AddListener(Delegate handler)
-        {
-            if (handler == null) return;
-            if (handler is Action<T> typed)
-            {
-                _onValue -= typed;
-                _onValue += typed;
-                typed(_value);
-                return;
-            }
-            var d = (Action<T>)Delegate.CreateDelegate(typeof(Action<T>), handler.Target, handler.Method);
-            _onValue -= d;
-            _onValue += d;
-            d(_value);
-        }
-
-        public override void RemoveListener(Delegate handler)
-        {
-            if (handler == null) return;
-            if (handler is Action<T> typed)
-            {
-                _onValue -= typed;
-                return;
-            }
-            var d = (Action<T>)Delegate.CreateDelegate(typeof(Action<T>), handler.Target, handler.Method);
-            _onValue -= d;
-        }
     }
 }
