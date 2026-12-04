@@ -6,43 +6,28 @@ using Servable.Runtime.ObservableProperty;
 namespace Servable.Runtime.Extension
 {
     /// <summary>
-    /// Reflection-only bridge for [Observe] bindings: adapts a Delegate to the
-    /// typed listener of the concrete observable and forwards to its virtual
-    /// Add/Remove methods, so proxy hook logic is still executed.
+    /// Reflection-only bridge for [Observe] bindings: dispatches a Delegate to the
+    /// typed Add/Remove of the concrete observable (including proxies), so their
+    /// hook logic is still executed. No generic method construction is used.
     /// </summary>
     public static class ObservablePropertyDelegateExt
     {
-        private static readonly MethodInfo BindGeneric =
-            typeof(ObservablePropertyDelegateExt).GetMethod(nameof(Bind), BindingFlags.Static | BindingFlags.NonPublic);
+        private const BindingFlags MethodFlags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
 
         public static void AddListener(this IObservableProperty observable, Delegate handler) =>
-            BindObservable(observable, handler, true);
+            Bind(observable, handler, true);
 
         public static void RemoveListener(this IObservableProperty observable, Delegate handler) =>
-            BindObservable(observable, handler, false);
+            Bind(observable, handler, false);
 
-        private static void BindObservable(IObservableProperty observable, Delegate handler, bool add)
+        private static void Bind(IObservableProperty observable, Delegate handler, bool add)
         {
             if (observable == null || handler == null) return;
-
-            var parameters = handler.Method.GetParameters();
-            if (parameters.Length == 0)
-            {
-                if (observable is ObservableCommand command)
-                {
-                    var action = ToDelegate<Action>(handler);
-                    if (add) command.AddListener(action);
-                    else command.RemoveListener(action);
-                }
-                return;
-            }
-
-            if (parameters.Length != 1) return;
-
+            var method = FindMethod(observable.GetType(), add ? "AddListener" : "RemoveListener", handler.GetType());
+            if (method == null) return;
             try
             {
-                BindGeneric.MakeGenericMethod(parameters[0].ParameterType)
-                    .Invoke(null, new object[] { observable, handler, add });
+                method.Invoke(observable, new object[] { handler });
             }
             catch (TargetInvocationException e) when (e.InnerException != null)
             {
@@ -50,25 +35,14 @@ namespace Servable.Runtime.Extension
             }
         }
 
-        private static void Bind<T>(IObservableProperty observable, Delegate handler, bool add)
+        private static MethodInfo FindMethod(Type type, string name, Type parameterType)
         {
-            var action = ToDelegate<Action<T>>(handler);
-            if (observable is ObservableData<T> data)
+            for (var current = type; current != null; current = current.BaseType)
             {
-                if (add) data.AddListener(action);
-                else data.RemoveListener(action);
+                var method = current.GetMethod(name, MethodFlags, null, new[] { parameterType }, null);
+                if (method != null) return method;
             }
-            else if (observable is ObservableCommand<T> command)
-            {
-                if (add) command.AddListener(action);
-                else command.RemoveListener(action);
-            }
-        }
-
-        private static TDelegate ToDelegate<TDelegate>(Delegate handler) where TDelegate : Delegate
-        {
-            if (handler is TDelegate typed) return typed;
-            return (TDelegate)Delegate.CreateDelegate(typeof(TDelegate), handler.Target, handler.Method);
+            return null;
         }
     }
 }

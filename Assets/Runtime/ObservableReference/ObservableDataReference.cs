@@ -1,5 +1,5 @@
 using System;
-using Servable.Runtime.Extension;
+using System.Reflection;
 using Servable.Runtime.ObservableProperty;
 using UnityEngine;
 using Object = UnityEngine.Object;
@@ -18,16 +18,35 @@ namespace Servable.Runtime.ObservableReference
         public Object viewModel;
         public string property;
 
+        private const BindingFlags PropertyFlags = BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Public;
+
         [NonSerialized] private ObservableData<T> _source;
         [NonSerialized] private bool _sourceSubscribed;
-        [NonSerialized] private float _nextResolveTime;
+        // Cache only the PropertyInfo: the source itself is always resolved fresh.
+        [NonSerialized] private PropertyInfo _propertyInfo;
+        [NonSerialized] private Type _ownerType;
+        [NonSerialized] private string _propertyName;
 
+        private PropertyInfo GetPropertyInfo()
+        {
+            if (_propertyInfo != null && _ownerType == viewModel.GetType() && _propertyName == property)
+                return _propertyInfo;
+
+            _ownerType = viewModel.GetType();
+            _propertyName = property;
+            _propertyInfo = string.IsNullOrEmpty(property)
+                ? null
+                : _ownerType.GetProperty(property, PropertyFlags);
+            return _propertyInfo;
+        }
 
         /// <summary>Extension point for new streams: return the current source or null.</summary>
         protected virtual ObservableData<T> ResolveSource()
         {
             if (!viewModel || !Application.isPlaying) return null;
-            return viewModel.GetData<T>(property);
+            var info = GetPropertyInfo();
+            var resolved = info == null ? null : info.GetValue(viewModel) as ObservableData<T>;
+            return ReferenceEquals(resolved, this) ? null : resolved;
         }
 
         protected override T GetValueCore()
@@ -79,15 +98,13 @@ namespace Servable.Runtime.ObservableReference
 
         private void RefreshSource(bool force = false)
         {
-            if (!Application.isPlaying || (!force && Time.realtimeSinceStartup < _nextResolveTime))
-                return;
+            if (!Application.isPlaying) return;
             SetSource(ResolveSource());
             if (force && _source != null && !_sourceSubscribed)
             {
                 _source.AddListener(OnSourceValue);
                 _sourceSubscribed = true;
             }
-            _nextResolveTime = Time.realtimeSinceStartup + 5f;
         }
 
         private void SetSource(ObservableData<T> source)

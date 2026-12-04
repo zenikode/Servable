@@ -1,6 +1,5 @@
 using System;
 using System.Reflection;
-using Editor;
 using Servable.Runtime;
 using Servable.Runtime.ObservableProperty;
 using Servable.Runtime.ObservableReference;
@@ -32,10 +31,10 @@ namespace Servable.Editor
         private static bool ValidateReference(object reference)
         {
             if (reference == null) return false;
-            if (reference is ObservableCommandReference commandReference)
-                return commandReference.IsValid();
 
-            var expectedType = FindObservableType(reference.GetType());
+            var expectedType = reference is ObservableCommandReference
+                ? typeof(ObservableCommand)
+                : FindObservableType(reference.GetType());
             if (expectedType == null) return false;
 
             var viewModel = FindFieldValue(reference, "viewModel") as Object;

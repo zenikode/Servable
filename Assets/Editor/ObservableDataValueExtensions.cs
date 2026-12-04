@@ -1,47 +1,30 @@
 using System;
 using System.Reflection;
-using System.Runtime.ExceptionServices;
 using Servable.Runtime.ObservableProperty;
 
 namespace Servable.Editor
 {
     /// <summary>
     /// Editor-only reflection bridge for displaying an observable's value in the inspector.
-    /// Value itself stays a normal typed property on ObservableData&lt;T&gt;.
+    /// Reads Value from the closed ObservableData&lt;T&gt; type without generic construction.
     /// </summary>
     public static class ObservableDataValueExtensions
     {
-        private static readonly MethodInfo GetValueGeneric =
-            typeof(ObservableDataValueExtensions).GetMethod(nameof(GetValueOf), BindingFlags.Static | BindingFlags.NonPublic);
+        private const BindingFlags PropertyFlags = BindingFlags.Instance | BindingFlags.Public;
 
         public static string GetValue(this IObservableData observable)
         {
             if (observable == null) return "null";
 
-            var type = observable.GetType();
-            while (type != null)
+            for (var type = observable.GetType(); type != null; type = type.BaseType)
             {
-                if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(ObservableData<>))
-                {
-                    try
-                    {
-                        return (string)GetValueGeneric.MakeGenericMethod(type.GenericTypeArguments[0])
-                            .Invoke(null, new object[] { observable });
-                    }
-                    catch (TargetInvocationException e) when (e.InnerException != null)
-                    {
-                        ExceptionDispatchInfo.Capture(e.InnerException).Throw();
-                    }
-                }
-                type = type.BaseType;
+                if (!type.IsGenericType || type.GetGenericTypeDefinition() != typeof(ObservableData<>))
+                    continue;
+
+                var value = type.GetProperty("Value", PropertyFlags)?.GetValue(observable);
+                return Equals(value, null) ? "null" : value.ToString();
             }
             return "null";
-        }
-
-        private static string GetValueOf<T>(IObservableData observable)
-        {
-            var value = ((ObservableData<T>)observable).Value;
-            return Equals(value, null) ? "null" : value.ToString();
         }
     }
 }

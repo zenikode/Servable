@@ -1,5 +1,5 @@
 using System;
-using Servable.Runtime.Extension;
+using System.Reflection;
 using Servable.Runtime.ObservableProperty;
 using UnityEngine;
 using Object = UnityEngine.Object;
@@ -9,64 +9,63 @@ namespace Servable.Runtime.ObservableReference
     [Serializable]
     public class ObservableCommandReference<T> : ObservableCommand<T>
     {
-        private const float CacheLifetime = 5f;
+        private const BindingFlags PropertyFlags = BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Public;
 
         public Object viewModel;
         public string property;
 
-        private float _nextResolveTime;
-        private ObservableCommand<T> _cached;
-        private bool _hooked;
+        // Only the PropertyInfo is cached: the resolved instance is always fresh,
+        // so a recreated model cannot leave a stale command behind.
+        [NonSerialized] private PropertyInfo _propertyInfo;
+        [NonSerialized] private Type _ownerType;
+        [NonSerialized] private string _propertyName;
+        [NonSerialized] private ObservableCommand<T> _target;
+        [NonSerialized] private bool _hooked;
+
+        private PropertyInfo GetPropertyInfo()
+        {
+            if (_propertyInfo != null && _ownerType == viewModel.GetType() && _propertyName == property)
+                return _propertyInfo;
+
+            _ownerType = viewModel.GetType();
+            _propertyName = property;
+            _propertyInfo = string.IsNullOrEmpty(property)
+                ? null
+                : _ownerType.GetProperty(property, PropertyFlags);
+            return _propertyInfo;
+        }
 
         private ObservableCommand<T> Resolve()
         {
             if (!viewModel || !Application.isPlaying)
             {
-                UpdateCache(null);
+                Unhook();
+                _target = null;
                 return null;
             }
-            if (ReferenceEquals(_cached, this))
-            {
-                UpdateCache(null);
-                return null;
-            }
-            if (Time.realtimeSinceStartup >= _nextResolveTime || (_cached == null && _onCommand != null))
-            {
-                var resolved = viewModel.GetCommand<T>(property);
-                if (ReferenceEquals(resolved, this)) resolved = null;
-                UpdateCache(resolved);
-            }
-            return _cached;
-        }
 
-        private void UpdateCache(ObservableCommand<T> resolved)
-        {
-            if (ReferenceEquals(_cached, resolved))
+            var info = GetPropertyInfo();
+            var resolved = info == null ? null : info.GetValue(viewModel) as ObservableCommand<T>;
+            if (ReferenceEquals(resolved, this)) resolved = null;
+
+            if (!ReferenceEquals(_target, resolved))
             {
-                _nextResolveTime = Time.realtimeSinceStartup + CacheLifetime;
-                return;
+                Unhook();
+                _target = resolved;
             }
 
-            Unhook();
-            _cached = resolved;
-            _nextResolveTime = Time.realtimeSinceStartup + CacheLifetime;
-            if (_cached == null || _onCommand == null) return;
-            _cached.AddListener(OnTargetCommand);
-            _hooked = true;
-        }
-
-        private void EnsureHooked()
-        {
-            var resolved = Resolve();
-            if (_hooked || resolved == null || _onCommand == null) return;
-            resolved.AddListener(OnTargetCommand);
-            _hooked = true;
+            if (!_hooked && _target != null && _onCommand != null)
+            {
+                _target.AddListener(OnTargetCommand);
+                _hooked = true;
+            }
+            return _target;
         }
 
         private void Unhook()
         {
             if (!_hooked) return;
-            if (_cached != null) _cached.RemoveListener(OnTargetCommand);
+            if (_target != null) _target.RemoveListener(OnTargetCommand);
             _hooked = false;
         }
 
@@ -76,7 +75,7 @@ namespace Servable.Runtime.ObservableReference
         {
             if (listener == null) return;
             base.AddListener(listener);
-            EnsureHooked();
+            Resolve();
         }
 
         public override void RemoveListener(Action<T> listener)
@@ -86,71 +85,66 @@ namespace Servable.Runtime.ObservableReference
         }
 
         public override void Emit(T payload) => Resolve()?.Emit(payload);
-
-
     }
 
     [Serializable]
     public class ObservableCommandReference : ObservableCommand
     {
-        private const float CacheLifetime = 5f;
+        private const BindingFlags PropertyFlags = BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Public;
 
         public Object viewModel;
         public string property;
 
-        private float _nextResolveTime;
-        private ObservableCommand _cached;
-        private bool _hooked;
-        
+        [NonSerialized] private PropertyInfo _propertyInfo;
+        [NonSerialized] private Type _ownerType;
+        [NonSerialized] private string _propertyName;
+        [NonSerialized] private ObservableCommand _target;
+        [NonSerialized] private bool _hooked;
+
+        private PropertyInfo GetPropertyInfo()
+        {
+            if (_propertyInfo != null && _ownerType == viewModel.GetType() && _propertyName == property)
+                return _propertyInfo;
+
+            _ownerType = viewModel.GetType();
+            _propertyName = property;
+            _propertyInfo = string.IsNullOrEmpty(property)
+                ? null
+                : _ownerType.GetProperty(property, PropertyFlags);
+            return _propertyInfo;
+        }
+
         private ObservableCommand Resolve()
         {
             if (!viewModel || !Application.isPlaying)
             {
-                UpdateCache(null);
+                Unhook();
+                _target = null;
                 return null;
             }
-            if (ReferenceEquals(_cached, this))
-            {
-                UpdateCache(null);
-                return null;
-            }
-            if (Time.realtimeSinceStartup >= _nextResolveTime || (_cached == null && _onCommand != null))
-            {
-                var resolved = viewModel.GetCommand(property);
-                if (ReferenceEquals(resolved, this)) resolved = null;
-                UpdateCache(resolved);
-            }
-            return _cached;
-        }
 
-        private void UpdateCache(ObservableCommand resolved)
-        {
-            if (ReferenceEquals(_cached, resolved))
+            var info = GetPropertyInfo();
+            var resolved = info == null ? null : info.GetValue(viewModel) as ObservableCommand;
+            if (ReferenceEquals(resolved, this)) resolved = null;
+
+            if (!ReferenceEquals(_target, resolved))
             {
-                _nextResolveTime = Time.realtimeSinceStartup + CacheLifetime;
-                return;
+                Unhook();
+                _target = resolved;
             }
 
-            Unhook();
-            _cached = resolved;
-            _nextResolveTime = Time.realtimeSinceStartup + CacheLifetime;
-            if (_cached == null || _onCommand == null) return;
-            _cached.AddListener(OnTargetCommand);
-            _hooked = true;
-        }
-
-        private void EnsureHooked()
-        {
-            var resolved = Resolve();
-            if (_hooked || resolved == null || _onCommand == null) return;
-            resolved.AddListener(OnTargetCommand);
-            _hooked = true;
+            if (!_hooked && _target != null && _onCommand != null)
+            {
+                _target.AddListener(OnTargetCommand);
+                _hooked = true;
+            }
+            return _target;
         }
 
         private void Unhook()
         {
             if (!_hooked) return;
-            if (_cached != null) _cached.RemoveListener(OnTargetCommand);
+            if (_target != null) _target.RemoveListener(OnTargetCommand);
             _hooked = false;
         }
 
@@ -160,7 +154,7 @@ namespace Servable.Runtime.ObservableReference
         {
             if (listener == null) return;
             base.AddListener(listener);
-            EnsureHooked();
+            Resolve();
         }
 
         public override void RemoveListener(Action listener)
@@ -170,7 +164,5 @@ namespace Servable.Runtime.ObservableReference
         }
 
         public override void Emit() => Resolve()?.Emit();
-
-
     }
 }
